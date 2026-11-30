@@ -26,5 +26,10 @@ papers/proportional_rankings/experiments_enhanced/datasets_2_copy
 papers/proportional_rankings/experiments_enhanced/results/
 papers/manipulation_of_hamming/experiments_enhanced/plots_old
 
+papers/proportional_rankings/experiments_enhanced/results_with_good_k_groups_only
+papers/proportional_rankings/experiments_enhanced/results_with_bad_k_groups
+papers/proportional_rankings/experiments/results_with_good_k_groups_only
+papers/proportional_rankings/experiments/results_with_bad_k_groups
+
 # Experiment manager logs
 .manager/

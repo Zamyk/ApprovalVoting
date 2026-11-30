@@ -5,6 +5,6 @@ if ! command -v python3.11 &> /dev/null; then
     PYTHON_CMD="python3"
 fi
 
-$PYTHON_CMD -m papers.proportional_rankings.experiments_enhanced.plot_experiment_1_mes
+$PYTHON_CMD -m papers.proportional_rankings.experiments_enhanced.plot_experiment_1_mes 
 
 deactivate 2>/dev/null || true

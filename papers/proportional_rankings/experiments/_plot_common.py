@@ -304,3 +304,174 @@ def plot_scatter_methods_grid(panels, out_name, *, file_col="file",
         plt.close(fig)
 
     return out_path
+
+
+DEFAULT_VOTER_HIST_BINS = [
+    (0, 100, "0-100"),
+    (100, 200, "100-200"),
+    (200, 300, "200-300"),
+    (300, 400, "300-400"),
+    (400, 500, "400-500"),
+    (500, 600, "500-600"),
+]
+
+
+def _prepare_bar_axis(df, group_col, voter_bins=None):
+    """Return (series_of_labels, ordered_labels) for discrete candidates or binned voters."""
+    if group_col == "candidates":
+        vals = pd.to_numeric(df[group_col], errors="coerce")
+        valid_mask = vals.notna()
+        int_vals = vals[valid_mask].astype(int)
+        ordered = sorted(int_vals.unique().tolist())
+        labels = pd.Series([str(v) for v in int_vals], index=int_vals.index)
+        return valid_mask, labels, [str(v) for v in ordered]
+
+    bins = voter_bins if voter_bins is not None else DEFAULT_VOTER_HIST_BINS
+    vals = pd.to_numeric(df[group_col], errors="coerce")
+    labels = pd.Series(index=df.index, dtype="object")
+    ordered = []
+
+    for low, high, label in bins:
+        ordered.append(label)
+        mask = (vals >= low) & (vals <= high)
+        labels.loc[mask] = label
+
+    valid_mask = labels.notna()
+    return valid_mask, labels[valid_mask], ordered
+
+
+def plot_stacked_hist_grid(
+    panels,
+    out_name,
+    *,
+    group_col,
+    xlabel,
+    ylabel="Liczba rekordów",
+    file_col="file",
+    voter_bins=None,
+    legend_title="Generation Method",
+    nrows=None,
+    ncols=None,
+    grid_figsize=None,
+    bottom_space_inches=0.95,
+    cmap_name="tab10",
+    hspace=0.45,
+    wspace=0.3,
+    black_text=False,
+    show=False,
+):
+    """Plot a grid of stacked count bars colored by generation method with a shared legend below."""
+    if black_text:
+        use_black_text()
+
+    nrows, ncols, grid_figsize = _resolve_grid_shape(len(panels), nrows, ncols, grid_figsize)
+
+    prepared = []
+    all_methods = set()
+
+    for _, file_name in panels:
+        file_path = RESULTS_DIRECTORY_PATH / file_name
+        if file_path.exists():
+            try:
+                df = pd.read_csv(file_path)
+                if file_col in df.columns:
+                    methods = pd.Series([extract_gen_method(fname) for fname in df[file_col]], index=df.index)
+                else:
+                    methods = pd.Series(["unknown"] * len(df), index=df.index)
+
+                valid_mask, group_labels, ordered_groups = _prepare_bar_axis(df, group_col, voter_bins)
+                sub_groups = group_labels
+                sub_methods = methods.loc[valid_mask]
+
+                all_methods.update(m for m in sub_methods.unique() if m != "unknown")
+                prepared.append(("ok", sub_groups, sub_methods, ordered_groups))
+            except Exception:
+                prepared.append(("error", None, None, []))
+        else:
+            prepared.append(("missing", None, None, []))
+
+    if not all_methods:
+        all_methods.add("unknown")
+
+    sorted_methods = sorted(all_methods)
+    palette = cm.get_cmap(cmap_name, max(len(sorted_methods), 1))
+    method_to_color = {m: palette(i) for i, m in enumerate(sorted_methods)}
+
+    fig, axes, bottom_spec = _create_grid_layout(
+        nrows, ncols, grid_figsize, bottom_space_inches, hspace, wspace
+    )
+
+    for idx, ax in enumerate(axes):
+        if idx < len(panels):
+            title, _ = panels[idx]
+            status, sub_groups, sub_methods, ordered_groups = prepared[idx]
+
+            if status == "ok":
+                if len(sub_groups) > 0 and ordered_groups:
+                    ct = pd.crosstab(sub_groups, sub_methods).reindex(index=ordered_groups, fill_value=0)
+                    x_pos = list(range(len(ordered_groups)))
+                    bottoms = [0] * len(ordered_groups)
+
+                    for m in sorted_methods:
+                        heights = ct[m].tolist() if m in ct.columns else [0] * len(ordered_groups)
+                        ax.bar(
+                            x_pos,
+                            heights,
+                            bottom=bottoms,
+                            color=method_to_color[m],
+                            width=0.75,
+                            edgecolor="none",
+                        )
+                        bottoms = [b + h for b, h in zip(bottoms, heights)]
+
+                    ax.set_xticks(x_pos)
+                    ax.set_xticklabels(ordered_groups, rotation=45 if len(ordered_groups) > 8 else 0, ha="right" if len(ordered_groups) > 8 else "center", fontsize=8)
+                    ax.grid(True, axis="y", linestyle=":", color="gray", alpha=0.6)
+                else:
+                    ax.set_facecolor("#f9f9f9")
+                    ax.text(
+                        0.5, 0.5, "Brak danych", color="gray",
+                        ha="center", va="center", transform=ax.transAxes, fontsize=11,
+                    )
+            elif status == "error":
+                _render_status_box(ax, "Błąd pliku", bold=False)
+            else:
+                _render_status_box(ax, "Brak danych", bold=True)
+
+            ax.set_xlabel(xlabel, fontsize=11)
+            if idx % ncols == 0:
+                ax.set_ylabel(ylabel, fontsize=11)
+            ax.set_title(title, fontsize=12, pad=8)
+            ax.tick_params(axis="y", labelsize=8)
+        else:
+            ax.set_visible(False)
+
+    if sorted_methods:
+        legend_sub = gridspec.GridSpecFromSubplotSpec(1, 1, subplot_spec=bottom_spec)
+        legend_ax = fig.add_subplot(legend_sub[0, 0])
+        legend_ax.axis("off")
+
+        handles = [
+            mpatches.Patch(color=method_to_color[m], label=m)
+            for m in sorted_methods
+        ]
+        ncol_2rows = max(1, math.ceil(len(handles) / 2))
+        legend_ax.legend(
+            handles=handles,
+            loc="center",
+            ncol=ncol_2rows,
+            title=legend_title,
+            fontsize=9.5,
+            title_fontsize=10.5,
+            frameon=False,
+            columnspacing=1.5,
+            handlelength=1.6,
+        )
+
+    out_path = _save(out_name)
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+
+    return out_path

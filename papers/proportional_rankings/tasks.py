@@ -11,6 +11,8 @@ PAPER = "proportional_rankings"
 TITLE = "Proportional rankings grid plots"
 FAMILY_TITLES = {
     "exp1": "Experiment 1: voting rules scatter grids",
+    "exp2": "Experiment 2: voting rules scatter grids by bins",
+    "exp3": "Experiment 3: stacked record counts by generation method",
 }
 
 EXP_MOD = "papers.proportional_rankings.experiments"
@@ -51,6 +53,14 @@ EXP1_DATASETS2_RULE_FILES = [f"experiment_1_datasets-2_{s}.csv" for s in EXP1_RU
 EXP1_ADDRULES_FILES = [f"experiment_1_{s}.csv" for s in EXP1_ADDRULES_SUFFIXES]
 EXP1_DATASETS2_ADDRULES_FILES = [f"experiment_1_datasets-2_{s}.csv" for s in EXP1_ADDRULES_SUFFIXES]
 
+EXP2_DATASETS2_BINS_FIGURES = [
+    f"plot_experiment_2_dataset_2_{s}_binscandidates.png" for s in EXP1_ADDRULES_SUFFIXES
+]
+
+EXP2_DATASETS2_VOTERS_BINS_FIGURES = [
+    f"plot_experiment_2_dataset_2_{s}_binsvoters.png" for s in EXP1_ADDRULES_SUFFIXES
+]
+
 
 def _task(family, variant, mod_base, dir_base, run_stem, plot_stem, data, *, figures=None, **kwargs):
     figures = figures or [f"{plot_stem}.png"]
@@ -87,4 +97,30 @@ TASKS = [
     *_task("exp1", "datasets-2-addrules-candidates", ENH_MOD, ENH_DIR, "experiment_1", "plot_experiment_1_datasets_2_addrules_candidates", EXP1_DATASETS2_ADDRULES_FILES),
     *_task("exp1", "datasets-2-addrules-generators", ENH_MOD, ENH_DIR, "experiment_1", "plot_experiment_1_datasets_2_addrules_generators", EXP1_DATASETS2_ADDRULES_FILES),
     *_task("exp1", "datasets-2-addrules-voters", ENH_MOD, ENH_DIR, "experiment_1", "plot_experiment_1_datasets_2_addrules_voters", EXP1_DATASETS2_ADDRULES_FILES),
+    # ---- Experiment 2: przedziały liczby kandydatów (datasets-2) -----------
+    *_task(
+        "exp2",
+        "datasets-2-binscandidates",
+        ENH_MOD,
+        ENH_DIR,
+        "experiment_2",
+        "plot_experiment_2_datasets_2_binscandidates",
+        EXP1_DATASETS2_ADDRULES_FILES,
+        figures=EXP2_DATASETS2_BINS_FIGURES,
+    ),
+    *_task(
+        "exp2",
+        "datasets-2-binsvoters",
+        ENH_MOD,
+        ENH_DIR,
+        "experiment_2",
+        "plot_experiment_2_datasets_2_binsvoters",
+        EXP1_DATASETS2_ADDRULES_FILES,
+        figures=EXP2_DATASETS2_VOTERS_BINS_FIGURES,
+    ),
+    # ---- Experiment 3: liczność rekordów wg metod generowania -------------
+    *_task("exp3", "candidates", ENH_MOD, ENH_DIR, "experiment_3", "plot_experiment_3_candidates", EXP1_RULE_FILES),
+    *_task("exp3", "voters", ENH_MOD, ENH_DIR, "experiment_3", "plot_experiment_3_voters", EXP1_RULE_FILES),
+    *_task("exp3", "datasets-2-candidates", ENH_MOD, ENH_DIR, "experiment_3", "plot_experiment_3_datasets_2_candidates", EXP1_DATASETS2_ADDRULES_FILES),
+    *_task("exp3", "datasets-2-voters", ENH_MOD, ENH_DIR, "experiment_3", "plot_experiment_3_datasets_2_voters", EXP1_DATASETS2_ADDRULES_FILES),
 ]

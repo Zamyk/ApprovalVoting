@@ -8,7 +8,7 @@ PARAMS = {
     "path_to_profiles": DATASETS_DIRECTORY_PATH,
     "rule": Seq_Thile,
     "rule_args": {"w": "5/4-Geometric"},
-    "n_jobs": -1,
+    "n_jobs": -3,
     "verbose": True
 }
 

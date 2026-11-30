@@ -11,7 +11,7 @@ PARAMS = {
     "path_to_profiles": DATASETS_DIRECTORY_PATH,
     "rule": Seq_Thile,
     "rule_args": {"w": "SeqPav"},
-    "n_jobs": -1,
+    "n_jobs": -3,
     "verbose": True
 }
 

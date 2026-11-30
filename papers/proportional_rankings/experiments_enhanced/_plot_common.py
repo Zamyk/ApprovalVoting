@@ -1,6 +1,7 @@
 """Shared plotting helpers for scatter grid figures."""
 
 import math
+import os
 import matplotlib.cm as cm
 import matplotlib.gridspec as gridspec
 import matplotlib.patches as mpatches
@@ -8,6 +9,39 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 from . import PLOTS_DIRECTORY_PATH, RESULTS_DIRECTORY_PATH
+
+DEFAULT_RULES_INFO = [
+    {"title": "AV", "suffix": "av"},
+    {"title": "Greedy CC", "suffix": "greedycc"},
+    {"title": "Phragmén", "suffix": "phragmen"},
+    {"title": "MES", "suffix": "mes"},
+    {"title": "5/4-Geometric Rule", "suffix": "5-4-geometric"},
+    {"title": "2-Geometric Rule", "suffix": "2-geometric"},
+    {"title": "10-Geometric Rule", "suffix": "10-geometric"},
+    {"title": "PAV", "suffix": "pav"},
+    {"title": "SeqPAV", "suffix": "seqpav"},
+    {"title": "Reverse SeqPAV", "suffix": "revseqpav"},
+    {"title": "Best-of", "suffix": "bestof"},
+    {"title": "Peters", "suffix": "peters"},
+]
+
+DEFAULT_CANDIDATE_BINS = [
+    (2, 3, "2-3"),
+    (4, 5, "4-5"),
+    (6, 7, "6-7"),
+    (8, 9, "8-9"),
+    (10, 11, "10-11"),
+    (12, 13, "12-13"),
+]
+
+DEFAULT_VOTER_BINS = [
+    (2, 100, "2-100"),
+    (101, 200, "101-200"),
+    (201, 300, "201-300"),
+    (301, 400, "301-400"),
+    (401, 500, "401-500"),
+    (501, 600, "501-600"),
+]
 
 
 def use_black_text():
@@ -300,6 +334,319 @@ def plot_scatter_methods_grid(panels, out_name, *, file_col="file",
                 _render_status_box(ax, "Brak danych", bold=True)
 
             style_scatter_axis(ax, title)
+        else:
+            ax.set_visible(False)
+
+    if sorted_methods:
+        legend_sub = gridspec.GridSpecFromSubplotSpec(1, 1, subplot_spec=bottom_spec)
+        legend_ax = fig.add_subplot(legend_sub[0, 0])
+        legend_ax.axis("off")
+
+        handles = [
+            mpatches.Patch(color=method_to_color[m], label=m)
+            for m in sorted_methods
+        ]
+        ncol_2rows = max(1, math.ceil(len(handles) / 2))
+        legend_ax.legend(
+            handles=handles,
+            loc="center",
+            ncol=ncol_2rows,
+            title=legend_title,
+            fontsize=9.5,
+            title_fontsize=10.5,
+            frameon=False,
+            columnspacing=1.5,
+            handlelength=1.6,
+        )
+
+    out_path = _save(out_name)
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+
+    return out_path
+
+
+def _format_bin_subplot(ax, title, xlabel="a", ylabel="y_r", show_ylabel=False):
+    ax.set_xlim(0.0, 1.0)
+    ax.set_ylim(0.0, 1.0)
+    ticks = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+    labels = ["0.0", "0.2", "0.4", "0.6", "0.8", "1.0"]
+    ax.set_xticks(ticks)
+    ax.set_yticks(ticks)
+    ax.set_xticklabels(labels, fontsize=8)
+    ax.set_yticklabels(labels, fontsize=8)
+    ax.grid(True, linestyle=":", color="gray", alpha=0.7)
+    ax.set_xlabel(xlabel, fontsize=11)
+    if show_ylabel:
+        ax.set_ylabel(ylabel, fontsize=11)
+    ax.set_title(title, fontsize=12, pad=8)
+    ax.tick_params(axis="both", which="major", labelsize=9)
+
+
+def plot_scatter_bins_grid(
+    rules_info=None,
+    bins=None,
+    *,
+    bin_col="candidates",
+    bin_label_prefix="Candidates",
+    file_prefix="experiment_2_datasets-2",
+    out_name_template="plot_experiment_2_dataset_2_{suffix}_binscandidates.png",
+    x_col="a",
+    y_col="y_r",
+    point_size=10,
+    color="gray",
+    nrows=2,
+    ncols=3,
+    figsize=(15, 9),
+    black_text=False,
+    show=False,
+):
+    """Plot a 2x3 scatter grid of `x_col` vs `y_col` split into closed numeric bins per rule."""
+    if black_text:
+        use_black_text()
+
+    rules = rules_info if rules_info is not None else DEFAULT_RULES_INFO
+    active_bins = bins if bins is not None else DEFAULT_CANDIDATE_BINS
+    os.makedirs(PLOTS_DIRECTORY_PATH, exist_ok=True)
+    saved_paths = []
+
+    for rule in rules:
+        suffix = rule["suffix"]
+        title_text = rule["title"].replace("\n", " ")
+        file_path = RESULTS_DIRECTORY_PATH / f"{file_prefix}_{suffix}.csv"
+        output_name = out_name_template.format(suffix=suffix)
+
+        fig, axes = plt.subplots(nrows, ncols, figsize=figsize)
+        axes_flat = axes.flatten() if hasattr(axes, "flatten") else [axes]
+
+        if file_path.exists():
+            try:
+                df = pd.read_csv(file_path)
+                for idx, (low, high, label) in enumerate(active_bins):
+                    if idx >= len(axes_flat):
+                        break
+                    ax = axes_flat[idx]
+                    subset = df[(df[bin_col] >= low) & (df[bin_col] <= high)]
+                    if not subset.empty:
+                        ax.scatter(
+                            subset[x_col],
+                            subset[y_col],
+                            color=color,
+                            s=point_size,
+                            edgecolors="none",
+                        )
+                    else:
+                        ax.set_facecolor("#f9f9f9")
+                        ax.text(
+                            0.5, 0.5, "Brak danych", color="gray",
+                            ha="center", va="center", transform=ax.transAxes,
+                            fontsize=11,
+                        )
+                    _format_bin_subplot(
+                        ax,
+                        title=f"{bin_label_prefix}: {label}",
+                        xlabel=x_col,
+                        ylabel=y_col,
+                        show_ylabel=(idx % ncols == 0),
+                    )
+                for idx in range(len(active_bins), len(axes_flat)):
+                    axes_flat[idx].set_visible(False)
+            except Exception as e:
+                for idx, (_, _, label) in enumerate(active_bins):
+                    if idx >= len(axes_flat):
+                        break
+                    ax = axes_flat[idx]
+                    ax.set_facecolor("#ffe6e6")
+                    ax.text(
+                        0.5, 0.5, "Błąd pliku", color="red",
+                        ha="center", va="center", transform=ax.transAxes,
+                        fontsize=11,
+                    )
+                    _format_bin_subplot(
+                        ax,
+                        title=f"{bin_label_prefix}: {label}",
+                        xlabel=x_col,
+                        ylabel=y_col,
+                        show_ylabel=(idx % ncols == 0),
+                    )
+                print(f"Error reading '{file_path}': {e}")
+        else:
+            for idx, (_, _, label) in enumerate(active_bins):
+                if idx >= len(axes_flat):
+                    break
+                ax = axes_flat[idx]
+                ax.set_facecolor("#ffe6e6")
+                ax.text(
+                    0.5, 0.5, "Brak pliku", color="red",
+                    ha="center", va="center", transform=ax.transAxes,
+                    fontsize=11, fontweight="bold",
+                )
+                _format_bin_subplot(
+                    ax,
+                    title=f"{bin_label_prefix}: {label}",
+                    xlabel=x_col,
+                    ylabel=y_col,
+                    show_ylabel=(idx % ncols == 0),
+                )
+            print(f"Missing file: '{file_path}'")
+
+        fig.suptitle(title_text, fontsize=15, y=0.98)
+        plt.tight_layout(rect=[0, 0, 1, 0.95])
+        out_path = _save(output_name)
+        saved_paths.append(out_path)
+
+        if show:
+            plt.show()
+        else:
+            plt.close(fig)
+
+    return saved_paths
+
+
+DEFAULT_VOTER_HIST_BINS = [
+    (0, 100, "0-100"),
+    (100, 200, "100-200"),
+    (200, 300, "200-300"),
+    (300, 400, "300-400"),
+    (400, 500, "400-500"),
+    (500, 600, "500-600"),
+]
+
+
+def _prepare_bar_axis(df, group_col, voter_bins=None):
+    """Return (valid_mask, series_of_labels, ordered_labels) for candidates or voter bins."""
+    if group_col == "candidates":
+        vals = pd.to_numeric(df[group_col], errors="coerce")
+        valid_mask = vals.notna()
+        int_vals = vals[valid_mask].astype(int)
+        ordered = sorted(int_vals.unique().tolist())
+        labels = pd.Series([str(v) for v in int_vals], index=int_vals.index)
+        return valid_mask, labels, [str(v) for v in ordered]
+
+    bins = voter_bins if voter_bins is not None else DEFAULT_VOTER_HIST_BINS
+    vals = pd.to_numeric(df[group_col], errors="coerce")
+    labels = pd.Series(index=df.index, dtype="object")
+    ordered = []
+
+    for low, high, label in bins:
+        ordered.append(label)
+        mask = (vals >= low) & (vals <= high)
+        labels.loc[mask] = label
+
+    valid_mask = labels.notna()
+    return valid_mask, labels[valid_mask], ordered
+
+
+def plot_stacked_hist_grid(
+    panels,
+    out_name,
+    *,
+    group_col,
+    xlabel,
+    ylabel="Liczba rekordów",
+    file_col="file",
+    voter_bins=None,
+    legend_title="Generation Method",
+    nrows=None,
+    ncols=None,
+    grid_figsize=None,
+    bottom_space_inches=0.95,
+    cmap_name="tab10",
+    hspace=0.45,
+    wspace=0.3,
+    black_text=False,
+    show=False,
+):
+    """Plot a grid of stacked count bars colored by generation method with a shared legend below."""
+    if black_text:
+        use_black_text()
+
+    nrows, ncols, grid_figsize = _resolve_grid_shape(len(panels), nrows, ncols, grid_figsize)
+
+    prepared = []
+    all_methods = set()
+
+    for _, file_name in panels:
+        file_path = RESULTS_DIRECTORY_PATH / file_name
+        if file_path.exists():
+            try:
+                df = pd.read_csv(file_path)
+                if file_col in df.columns:
+                    methods = pd.Series([extract_gen_method(fname) for fname in df[file_col]], index=df.index)
+                else:
+                    methods = pd.Series(["unknown"] * len(df), index=df.index)
+
+                valid_mask, group_labels, ordered_groups = _prepare_bar_axis(df, group_col, voter_bins)
+                sub_groups = group_labels
+                sub_methods = methods.loc[valid_mask]
+
+                all_methods.update(m for m in sub_methods.unique() if m != "unknown")
+                prepared.append(("ok", sub_groups, sub_methods, ordered_groups))
+            except Exception:
+                prepared.append(("error", None, None, []))
+        else:
+            prepared.append(("missing", None, None, []))
+
+    if not all_methods:
+        all_methods.add("unknown")
+
+    sorted_methods = sorted(all_methods)
+    palette = cm.get_cmap(cmap_name, max(len(sorted_methods), 1))
+    method_to_color = {m: palette(i) for i, m in enumerate(sorted_methods)}
+
+    fig, axes, bottom_spec = _create_grid_layout(
+        nrows, ncols, grid_figsize, bottom_space_inches, hspace, wspace
+    )
+
+    for idx, ax in enumerate(axes):
+        if idx < len(panels):
+            title, _ = panels[idx]
+            status, sub_groups, sub_methods, ordered_groups = prepared[idx]
+
+            if status == "ok":
+                if len(sub_groups) > 0 and ordered_groups:
+                    ct = pd.crosstab(sub_groups, sub_methods).reindex(index=ordered_groups, fill_value=0)
+                    x_pos = list(range(len(ordered_groups)))
+                    bottoms = [0] * len(ordered_groups)
+
+                    for m in sorted_methods:
+                        heights = ct[m].tolist() if m in ct.columns else [0] * len(ordered_groups)
+                        ax.bar(
+                            x_pos,
+                            heights,
+                            bottom=bottoms,
+                            color=method_to_color[m],
+                            width=0.75,
+                            edgecolor="none",
+                        )
+                        bottoms = [b + h for b, h in zip(bottoms, heights)]
+
+                    ax.set_xticks(x_pos)
+                    ax.set_xticklabels(
+                        ordered_groups,
+                        rotation=45 if len(ordered_groups) > 8 else 0,
+                        ha="right" if len(ordered_groups) > 8 else "center",
+                        fontsize=8,
+                    )
+                    ax.grid(True, axis="y", linestyle=":", color="gray", alpha=0.6)
+                else:
+                    ax.set_facecolor("#f9f9f9")
+                    ax.text(
+                        0.5, 0.5, "Brak danych", color="gray",
+                        ha="center", va="center", transform=ax.transAxes, fontsize=11,
+                    )
+            elif status == "error":
+                _render_status_box(ax, "Błąd pliku", bold=False)
+            else:
+                _render_status_box(ax, "Brak danych", bold=True)
+
+            ax.set_xlabel(xlabel, fontsize=11)
+            if idx % ncols == 0:
+                ax.set_ylabel(ylabel, fontsize=11)
+            ax.set_title(title, fontsize=12, pad=8)
+            ax.tick_params(axis="y", labelsize=8)
         else:
             ax.set_visible(False)
 
