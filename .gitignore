@@ -30,6 +30,9 @@ papers/proportional_rankings/experiments_enhanced/results_with_good_k_groups_onl
 papers/proportional_rankings/experiments_enhanced/results_with_bad_k_groups
 papers/proportional_rankings/experiments/results_with_good_k_groups_only
 papers/proportional_rankings/experiments/results_with_bad_k_groups
+papers/proportional_rankings/experiments/results_before_FIXING/
+papers/proportional_rankings/experiments_enhanced/results_before_FIXING/
+papers/proportional_rankings/experiments/results copy
 
 # Experiment manager logs
 .manager/

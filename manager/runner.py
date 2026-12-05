@@ -98,7 +98,7 @@ def _tail_hint(log_path):
     return f"tail -f {log_path}"
 
 
-def execute(tasks, registry_order, *, nice=19, dry_run=False, show_plan=True, console=None):
+def execute(tasks, registry_order, *, nice=-1, dry_run=False, show_plan=True, console=None):
     """Run the tasks; returns a process exit code (0 only if everything succeeded)."""
     console = console or Console()
     plan = plan_order(tasks, registry_order)

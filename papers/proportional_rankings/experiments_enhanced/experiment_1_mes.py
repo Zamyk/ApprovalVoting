@@ -10,7 +10,8 @@ PARAMS = {
     "path_to_results": RESULTS_DIRECTORY_PATH / "experiment_1_mes.csv",
     "path_to_profiles": DATASETS_DIRECTORY_PATH,
     "rule": Method_of_Equal_Shares,
-    "n_jobs": -1,
+    "n_profiles_per_file": -8,
+    "n_jobs": -3,
     "verbose": True
 }
 

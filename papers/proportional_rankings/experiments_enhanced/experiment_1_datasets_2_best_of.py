@@ -30,6 +30,7 @@ PARAMS = {
     "path_to_profiles": DATASETS_2_DIRECTORY_PATH,
     "rule": Best_of,
     "rule_args": {"rule_args": [(rule, args) for rule, args in zip(RULES, RULE_ARGS)]},
+    "n_profiles_per_file": 1,
     "n_jobs": -2,
     "verbose": True
 }

@@ -7,7 +7,8 @@ PARAMS = {
     "path_to_results": RESULTS_DIRECTORY_PATH / "experiment_1_datasets-2_revseqpav.csv",
     "path_to_profiles": DATASETS_2_DIRECTORY_PATH,
     "rule": Reverse_Seq_PAV,
-    "n_jobs": -4,
+    "n_profiles_per_file": 1,
+    "n_jobs": -3,
     "verbose": True
 }
  
