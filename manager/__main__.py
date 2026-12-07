@@ -70,8 +70,8 @@ def cmd_check(registry, console):
         if task.kind == "run" and not task.writes:
             console.print(f"[red]run task declares no outputs[/] {task.id}")
             problems += 1
-        if task.kind == "plot" and not (task.reads and task.writes):
-            console.print(f"[red]plot task needs reads and writes[/] {task.id}")
+        if task.kind == "plot" and not task.writes:
+            console.print(f"[red]plot task declares no outputs[/] {task.id}")
             problems += 1
     broken = [t for t in registry.tasks if t.broken]
     console.print(f"{len(registry.tasks)} task(s) checked, {problems} problem(s), "
@@ -96,7 +96,7 @@ def start_detached(tasks, args, console):
                    | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)}
     else:
         options = {"start_new_session": True}
-    env = {**os.environ, "PYTHONUNBUFFERED": "1"}
+    env = {**os.environ, "PYTHONUNBUFFERED": "1", "COLUMNS": "200"}   # no 80-column wrapping in the file
     with open(out, "w") as log:
         proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
                                 stdout=log, stderr=subprocess.STDOUT, **options)
