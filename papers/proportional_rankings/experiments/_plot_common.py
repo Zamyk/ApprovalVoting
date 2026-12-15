@@ -21,6 +21,18 @@ def use_black_text():
     })
 
 
+def _set_subplot_aspect(ax):
+    ax.set_box_aspect(3 / 4)
+
+
+def _fit_grid_figsize(figsize, nrows, ncols, hspace):
+    grid_width, requested_height = figsize
+    panel_height = grid_width * 3 / (4 * ncols)
+    fitted_height = panel_height * (nrows + (nrows - 1) * hspace)
+    grid_height = max(fitted_height, requested_height * 0.9)
+    return grid_width, grid_height
+
+
 def _save(file_name):
     out_path = PLOTS_DIRECTORY_PATH / file_name
     plt.savefig(out_path, bbox_inches="tight", dpi=300)
@@ -29,6 +41,7 @@ def _save(file_name):
 
 
 def style_scatter_axis(ax, xlabel):
+    _set_subplot_aspect(ax)
     ax.set_xlim(0.0, 1.0)
     ax.set_ylim(0.0, 1.0)
     ticks = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
@@ -38,7 +51,7 @@ def style_scatter_axis(ax, xlabel):
     ax.set_xticklabels(labels, fontsize=8)
     ax.set_yticklabels(labels, fontsize=8)
     ax.grid(True, linestyle=":", color="gray", alpha=0.6)
-    ax.set_xlabel(xlabel, fontsize=14, labelpad=10)
+    ax.set_xlabel(xlabel.replace("\n", " "), fontsize=15, labelpad=10)
 
 
 def _render_status_box(ax, message, bold=False):
@@ -59,25 +72,42 @@ def extract_gen_method(filename, default="unknown"):
     return default
 
 
-def _create_grid_layout(nrows, ncols, grid_figsize, bottom_space_inches, hspace, wspace):
-    """Create a grid keeping `grid_figsize` (in inches) for the main grid and adding space below."""
-    grid_w, grid_h = grid_figsize
-    total_h = grid_h + bottom_space_inches
-    fig = plt.figure(figsize=(grid_w, total_h))
+def _create_grid_layout(
+    nrows,
+    ncols,
+    grid_figsize,
+    bottom_space_inches,
+    hspace,
+    wspace,
+    legend_hspace=0.1,
+):
+    """Fit 4:3 panels to the supplied grid width and optionally reserve space below."""
+    grid_w, grid_h = _fit_grid_figsize(grid_figsize, nrows, ncols, hspace)
+    if bottom_space_inches > 0:
+        fig = plt.figure(figsize=(grid_w, grid_h + bottom_space_inches))
+        gs = gridspec.GridSpec(
+            2, 1,
+            height_ratios=[grid_h, bottom_space_inches],
+            hspace=legend_hspace,
+        )
+        sub_gs = gridspec.GridSpecFromSubplotSpec(
+            nrows, ncols,
+            subplot_spec=gs[0],
+            hspace=hspace,
+            wspace=wspace,
+        )
+        bottom_spec = gs[1]
+    else:
+        fig = plt.figure(figsize=(grid_w, grid_h))
+        sub_gs = gridspec.GridSpec(
+            nrows, ncols, figure=fig, hspace=hspace, wspace=wspace
+        )
+        bottom_spec = None
 
-    gs = gridspec.GridSpec(
-        2, 1,
-        height_ratios=[grid_h, bottom_space_inches],
-        hspace=0.18,
-    )
-    sub_gs = gridspec.GridSpecFromSubplotSpec(
-        nrows, ncols,
-        subplot_spec=gs[0],
-        hspace=hspace,
-        wspace=wspace,
-    )
     axes = [fig.add_subplot(sub_gs[r, c]) for r in range(nrows) for c in range(ncols)]
-    return fig, axes, gs[1]
+    for ax in axes:
+        _set_subplot_aspect(ax)
+    return fig, axes, bottom_spec
 
 
 def draw_scatter_panel(ax, file_path, title, *, x_col="a", y_col="y_r",
@@ -97,11 +127,12 @@ def draw_scatter_panel(ax, file_path, title, *, x_col="a", y_col="y_r",
 
 def plot_scatter_grid(panels, out_name, *, nrows=3, ncols=3, figsize=(12, 12),
                       x_col="a", y_col="y_r", point_size=8, color="gray",
-                      hspace=0.4, wspace=0.3, black_text=False, show=False):
+                      hspace=0.2, wspace=0.3, black_text=False, show=False):
     """Plot a grid of scatter panels with a uniform point color."""
     if black_text:
         use_black_text()
 
+    figsize = _fit_grid_figsize(figsize, nrows, ncols, hspace)
     fig, axes = plt.subplots(nrows, ncols, figsize=figsize)
     axes_flat = axes.flatten() if hasattr(axes, "flatten") else [axes]
 
@@ -136,7 +167,7 @@ def plot_scatter_colorbar_grid(panels, out_name, *, color_col, colorbar_label,
                                nrows=3, ncols=3, grid_figsize=(12, 12),
                                bottom_space_inches=0.65, x_col="a", y_col="y_r",
                                cmap="viridis", point_size=8, shuffle=True,
-                               hspace=0.4, wspace=0.3, black_text=False, show=False):
+                               hspace=0.2, wspace=0.3, black_text=False, show=False):
     """Plot a scatter grid colored by a numeric column with a compact colorbar below."""
     if black_text:
         use_black_text()
@@ -163,8 +194,14 @@ def plot_scatter_colorbar_grid(panels, out_name, *, color_col, colorbar_label,
     vmin = float(pd.concat(all_values).min()) if all_values else None
     vmax = float(pd.concat(all_values).max()) if all_values else None
 
+    has_colorbar = any(status == "ok" for status, _ in loaded_dfs.values())
     fig, axes, bottom_spec = _create_grid_layout(
-        nrows, ncols, grid_figsize, bottom_space_inches, hspace, wspace
+        nrows,
+        ncols,
+        grid_figsize,
+        bottom_space_inches if has_colorbar else 0,
+        hspace,
+        wspace,
     )
     scat = None
 
@@ -219,7 +256,7 @@ def plot_scatter_methods_grid(panels, out_name, *, file_col="file",
                               legend_title="Generation Method", nrows=3, ncols=3,
                               grid_figsize=(12, 12), bottom_space_inches=0.95,
                               x_col="a", y_col="y_r", cmap_name="tab10",
-                              point_size=8, shuffle=True, hspace=0.4, wspace=0.3,
+                              point_size=8, shuffle=True, hspace=0.2, wspace=0.3,
                               black_text=False, show=False):
     """Plot a shuffled scatter grid colored by generation method with a compact legend below."""
     if black_text:
@@ -252,7 +289,12 @@ def plot_scatter_methods_grid(panels, out_name, *, file_col="file",
     method_to_color = {m: palette(i) for i, m in enumerate(sorted_methods)}
 
     fig, axes, bottom_spec = _create_grid_layout(
-        nrows, ncols, grid_figsize, bottom_space_inches, hspace, wspace
+        nrows,
+        ncols,
+        grid_figsize,
+        bottom_space_inches if sorted_methods else 0,
+        hspace,
+        wspace,
     )
 
     for idx, ax in enumerate(axes):
@@ -356,8 +398,8 @@ def plot_stacked_hist_grid(
     grid_figsize=None,
     bottom_space_inches=0.95,
     cmap_name="tab10",
-    hspace=0.45,
-    wspace=0.3,
+    hspace=0.15,
+    wspace=0.24,
     black_text=False,
     show=False,
 ):
@@ -400,7 +442,13 @@ def plot_stacked_hist_grid(
     method_to_color = {m: palette(i) for i, m in enumerate(sorted_methods)}
 
     fig, axes, bottom_spec = _create_grid_layout(
-        nrows, ncols, grid_figsize, bottom_space_inches, hspace, wspace
+        nrows,
+        ncols,
+        grid_figsize,
+        bottom_space_inches,
+        hspace,
+        wspace,
+        legend_hspace=0.1,
     )
 
     for idx, ax in enumerate(axes):
@@ -443,7 +491,7 @@ def plot_stacked_hist_grid(
             ax.set_xlabel(xlabel, fontsize=11)
             if idx % ncols == 0:
                 ax.set_ylabel(ylabel, fontsize=11)
-            ax.set_title(title, fontsize=12, pad=8)
+            ax.set_title(title.replace("\n", " "), fontsize=13, pad=8)
             ax.tick_params(axis="y", labelsize=8)
         else:
             ax.set_visible(False)

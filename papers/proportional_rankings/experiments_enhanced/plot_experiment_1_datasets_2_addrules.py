@@ -26,7 +26,7 @@ def plot_experiment_1_datasets_2_addrules():
         x_col="a",
         y_col="y_r",
         point_size=8,
-        hspace=0.4,
+        hspace=0.2,
         wspace=0.3,
     )
 

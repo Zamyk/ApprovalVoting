@@ -105,7 +105,7 @@ TASKS = [
         ENH_DIR,
         "experiment_2",
         "plot_experiment_2_datasets_2_binscandidates",
-        EXP1_DATASETS2_ADDRULES_FILES,
+        EXP1_DATASETS2_RULE_FILES,
         figures=EXP2_DATASETS2_BINS_FIGURES,
     ),
     *_task(
@@ -115,12 +115,10 @@ TASKS = [
         ENH_DIR,
         "experiment_2",
         "plot_experiment_2_datasets_2_binsvoters",
-        EXP1_DATASETS2_ADDRULES_FILES,
+        EXP1_DATASETS2_RULE_FILES,
         figures=EXP2_DATASETS2_VOTERS_BINS_FIGURES,
     ),
     # ---- Experiment 3: liczność rekordów wg metod generowania -------------
-    *_task("exp3", "candidates", ENH_MOD, ENH_DIR, "experiment_3", "plot_experiment_3_candidates", EXP1_RULE_FILES),
-    *_task("exp3", "voters", ENH_MOD, ENH_DIR, "experiment_3", "plot_experiment_3_voters", EXP1_RULE_FILES),
-    *_task("exp3", "datasets-2-candidates", ENH_MOD, ENH_DIR, "experiment_3", "plot_experiment_3_datasets_2_candidates", EXP1_DATASETS2_ADDRULES_FILES),
-    *_task("exp3", "datasets-2-voters", ENH_MOD, ENH_DIR, "experiment_3", "plot_experiment_3_datasets_2_voters", EXP1_DATASETS2_ADDRULES_FILES),
+    *_task("exp3", "datasets-2-candidates", ENH_MOD, ENH_DIR, "experiment_3", "plot_experiment_3_datasets_2_candidates", EXP1_DATASETS2_RULE_FILES),
+    *_task("exp3", "datasets-2-voters", ENH_MOD, ENH_DIR, "experiment_3", "plot_experiment_3_datasets_2_voters", EXP1_DATASETS2_RULE_FILES),
 ]
