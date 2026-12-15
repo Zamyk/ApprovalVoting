@@ -247,7 +247,8 @@ def plot_scatter_methods_grid(panels, out_name, *, file_col="file",
             dfs_by_idx[idx] = ("missing", None)
 
     sorted_methods = sorted(all_methods)
-    palette = cm.get_cmap(cmap_name, max(len(sorted_methods), 1))
+    n_colors = max(len(sorted_methods), 1)
+    palette = plt.colormaps[cmap_name].resampled(n_colors)
     method_to_color = {m: palette(i) for i, m in enumerate(sorted_methods)}
 
     fig, axes, bottom_spec = _create_grid_layout(
@@ -394,7 +395,8 @@ def plot_stacked_hist_grid(
         all_methods.add("unknown")
 
     sorted_methods = sorted(all_methods)
-    palette = cm.get_cmap(cmap_name, max(len(sorted_methods), 1))
+    n_colors = max(len(sorted_methods), 1)
+    palette = plt.colormaps[cmap_name].resampled(n_colors)
     method_to_color = {m: palette(i) for i, m in enumerate(sorted_methods)}
 
     fig, axes, bottom_spec = _create_grid_layout(

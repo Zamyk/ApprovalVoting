@@ -6,6 +6,7 @@ import matplotlib.cm as cm
 import matplotlib.gridspec as gridspec
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
+import matplotlib
 import pandas as pd
 
 from . import PLOTS_DIRECTORY_PATH, RESULTS_DIRECTORY_PATH
@@ -310,7 +311,7 @@ def plot_scatter_methods_grid(panels, out_name, *, file_col="file",
             dfs_by_idx[idx] = ("missing", None)
 
     sorted_methods = sorted(all_methods)
-    palette = cm.get_cmap(cmap_name, max(len(sorted_methods), 1))
+    palette = matplotlib.colormaps.get_cmap(cmap_name).resampled(max(len(sorted_methods), 1))
     method_to_color = {m: palette(i) for i, m in enumerate(sorted_methods)}
 
     fig, axes, bottom_spec = _create_grid_layout(
@@ -593,7 +594,7 @@ def plot_stacked_hist_grid(
         all_methods.add("unknown")
 
     sorted_methods = sorted(all_methods)
-    palette = cm.get_cmap(cmap_name, max(len(sorted_methods), 1))
+    palette = matplotlib.colormaps.get_cmap(cmap_name).resampled(max(len(sorted_methods), 1))
     method_to_color = {m: palette(i) for i, m in enumerate(sorted_methods)}
 
     fig, axes, bottom_spec = _create_grid_layout(
