@@ -1,11 +1,10 @@
 """Experiments for plotting grids, for the manager (``uv run python -m manager``).
 
-Each entry names the module that runs the experiment, the module that plots it,
-the CSVs the run writes (and the plot reads) and the figures the plot writes.
-Paths are relative to the repository root.
+Each entry names the module that runs or plots it and the data and figures it
+reads or writes. Paths are relative to the repository root.
 """
 
-from manager.spec import experiment
+from manager.spec import Task, experiment
 
 PAPER = "proportional_rankings"
 TITLE = "Proportional rankings grid plots"
@@ -13,6 +12,7 @@ FAMILY_TITLES = {
     "exp1": "Experiment 1: voting rules scatter grids",
     "exp2": "Experiment 2: voting rules scatter grids by bins",
     "exp3": "Experiment 3: stacked record counts by generation method",
+    "exp4": "Experiment 4: row counts and count-weighted totals by rule",
 }
 
 EXP_MOD = "papers.proportional_rankings.experiments"
@@ -76,6 +76,21 @@ def _task(family, variant, mod_base, dir_base, run_stem, plot_stem, data, *, fig
     )
 
 
+def _plot_task(family, variant, mod_base, dir_base, plot_stem, data, *, figures):
+    return [
+        Task(
+            id=f"{PAPER}/{family}/{variant}:plot",
+            kind="plot",
+            paper=PAPER,
+            family=family,
+            variant=variant,
+            module=f"{mod_base}.{plot_stem}",
+            reads=tuple(f"{dir_base}/results/{d}" for d in data),
+            writes=tuple(f"{dir_base}/plots/{f}" for f in figures),
+        )
+    ]
+
+
 TASKS = [
     # ---- Experiment 1: experiments/ (3x3, 9 reguł) --------------------------
     *_task("exp1", "all-rules", EXP_MOD, EXP_DIR, "experiment_1", "plot_experiment_1", EXP1_RULE_FILES),
@@ -119,6 +134,71 @@ TASKS = [
         figures=EXP2_DATASETS2_VOTERS_BINS_FIGURES,
     ),
     # ---- Experiment 3: liczność rekordów wg metod generowania -------------
-    *_task("exp3", "datasets-2-candidates", ENH_MOD, ENH_DIR, "experiment_3", "plot_experiment_3_datasets_2_candidates", EXP1_DATASETS2_RULE_FILES),
-    *_task("exp3", "datasets-2-voters", ENH_MOD, ENH_DIR, "experiment_3", "plot_experiment_3_datasets_2_voters", EXP1_DATASETS2_RULE_FILES),
+    *_plot_task(
+        "exp3",
+        "original-candidates",
+        ENH_MOD,
+        ENH_DIR,
+        "plot_experiment_3_candidates",
+        EXP1_RULE_FILES,
+        figures=[
+            "plot_experiment_3_candidates.png",
+            "plot_experiment_3_candidates_counts_logy.png",
+        ],
+    ),
+    *_plot_task(
+        "exp3",
+        "original-voters",
+        ENH_MOD,
+        ENH_DIR,
+        "plot_experiment_3_voters",
+        EXP1_RULE_FILES,
+        figures=[
+            "plot_experiment_3_voters.png",
+            "plot_experiment_3_voters_counts_logy.png",
+        ],
+    ),
+    *_plot_task(
+        "exp3",
+        "datasets-2-candidates",
+        ENH_MOD,
+        ENH_DIR,
+        "plot_experiment_3_datasets_2_candidates",
+        EXP1_DATASETS2_RULE_FILES,
+        figures=[
+            "plot_experiment_3_datasets_2_candidates.png",
+            "plot_experiment_3_datasets_2_candidates_counts_logy.png",
+        ],
+    ),
+    *_plot_task(
+        "exp3",
+        "datasets-2-voters",
+        ENH_MOD,
+        ENH_DIR,
+        "plot_experiment_3_datasets_2_voters",
+        EXP1_DATASETS2_RULE_FILES,
+        figures=[
+            "plot_experiment_3_datasets_2_voters.png",
+            "plot_experiment_3_datasets_2_voters_counts_logy.png",
+        ],
+    ),
+    # ---- Experiment 4: row counts and count-weighted totals ---------------
+    *_plot_task(
+        "exp4",
+        "original",
+        ENH_MOD,
+        ENH_DIR,
+        "plot_experiment_4",
+        EXP1_RULE_FILES,
+        figures=["plot_experiment_4.png", "plot_experiment_4_logy.png"],
+    ),
+    *_plot_task(
+        "exp4",
+        "datasets-2",
+        ENH_MOD,
+        ENH_DIR,
+        "plot_experiment_4_datasets_2",
+        EXP1_DATASETS2_RULE_FILES,
+        figures=["plot_experiment_4_datasets_2.png", "plot_experiment_4_datasets_2_logy.png"],
+    ),
 ]

@@ -7,6 +7,7 @@ import matplotlib.cm as cm
 import matplotlib.gridspec as gridspec
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
+from matplotlib.ticker import FuncFormatter, LogLocator, NullLocator
 import pandas as pd
 
 from . import PLOTS_DIRECTORY_PATH, RESULTS_DIRECTORY_PATH
@@ -370,7 +371,7 @@ def plot_scatter_methods_grid(panels, out_name, *, file_col="file",
         nrows,
         ncols,
         grid_figsize,
-        bottom_space_inches if sorted_methods else 0,
+        bottom_space_inches + 0.15 if sorted_methods else 0,
         hspace,
         wspace,
     )
@@ -411,8 +412,8 @@ def plot_scatter_methods_grid(panels, out_name, *, file_col="file",
             loc="center",
             ncol=ncol_2rows,
             title=legend_title,
-            fontsize=9.5,
-            title_fontsize=10.5,
+            fontsize=12,
+            title_fontsize=13,
             frameon=False,
             columnspacing=1.5,
             handlelength=1.6,
@@ -805,7 +806,269 @@ def _prepare_bar_axis(df, group_col, voter_bins=None):
     return valid_mask, labels[valid_mask], ordered
 
 
-def plot_stacked_hist_grid(
+def _count_scale_exponent(max_count):
+    if max_count <= 0:
+        return 0
+
+    exponent = max(0, len(str(max_count)) - 3)
+    while max_count * 11 >= 10000 * 10 ** exponent:
+        exponent += 1
+    return exponent
+
+
+def _scale_count(value, exponent):
+    return value / (10 ** exponent)
+
+
+def _format_scaled_count_axis(ax, exponent, side="left"):
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:.3g}"))
+    if exponent:
+        ax.text(
+            0 if side == "left" else 1,
+            1,
+            rf"$\times 10^{{{exponent}}}$",
+            transform=ax.transAxes,
+            ha="left" if side == "left" else "right",
+            va="bottom",
+            fontsize=8,
+            clip_on=False,
+        )
+
+
+def _format_log_count_axis(ax, exponent, *, powers_only=False):
+    if powers_only:
+        lower, upper = ax.get_ylim()
+        first_power = max(0, math.floor(math.log10(lower) + exponent))
+        last_power = math.ceil(math.log10(upper) + exponent)
+        power_span = last_power - first_power
+        tick_count = min(6, power_span + 1)
+        powers = (
+            [first_power]
+            if tick_count == 1
+            else [
+                first_power + round(index * power_span / (tick_count - 1))
+                for index in range(tick_count)
+            ]
+        )
+        ticks = []
+        for power in powers:
+            tick = 10.0 ** (power - exponent)
+            if tick > 0 and math.isfinite(tick):
+                ticks.append(tick)
+        ax.set_yticks(ticks)
+        ax.yaxis.set_minor_locator(NullLocator())
+    else:
+        ax.yaxis.set_major_locator(LogLocator(base=10, subs=(1.0,)))
+    ax.yaxis.set_major_formatter(
+        FuncFormatter(
+            lambda value, _: (
+                rf"$10^{{{exponent + round(math.log10(value))}}}$"
+                if value > 0 else ""
+            )
+        )
+    )
+
+
+def _format_count_scientific(value):
+    value = int(value)
+    if value == 0:
+        return "0"
+
+    digits = str(abs(value))
+    mantissa = digits[0] + ("." + digits[1:3] if len(digits) > 1 else "")
+    sign = "-" if value < 0 else ""
+    return rf"${sign}{mantissa}\times 10^{{{len(digits) - 1}}}$"
+
+
+def _annotate_bar(ax, x, height, label, *, fontsize=7):
+    if height <= 0:
+        return
+    y_fraction = ax.transAxes.inverted().transform(
+        ax.transData.transform((x, height))
+    )[1]
+    ax.text(
+        x,
+        min(y_fraction + 0.015, 0.84),
+        label,
+        transform=ax.get_xaxis_transform(),
+        ha="center",
+        va="bottom",
+        rotation=90,
+        fontsize=fontsize,
+        clip_on=True,
+    )
+
+
+def _log_y_limits_with_headroom(values):
+    positive = [value for value in values if value > 0]
+    if not positive:
+        return 0.1, 10
+
+    smallest = min(positive)
+    lower = smallest / 2 or smallest
+    maximum = max(positive)
+    log_lower = math.log(lower)
+    log_maximum = math.log(maximum)
+    log_upper = log_maximum + (log_maximum - log_lower) * (1 / 0.65 - 1)
+    max_float = float.fromhex("0x1.fffffffffffffp+1023")
+    return lower, math.exp(min(log_upper, math.log(max_float)))
+
+
+def _summarize_record_counts(df):
+    row_count = len(df)
+    if "count" not in df.columns:
+        return row_count, row_count
+
+    weighted_count = sum(
+        int(value) if pd.notna(value) else 1
+        for value in df["count"]
+    )
+    return row_count, weighted_count
+
+
+def plot_rule_counts_grid(panels, out_name, *, log_y=False, powers_only=False, show=False):
+    """Plot row counts and count-weighted totals with one shared scale per series."""
+    if len(panels) != 9:
+        raise ValueError("Experiment 4 requires exactly nine rule panels.")
+
+    prepared = []
+    for title, file_name in panels:
+        file_path = RESULTS_DIRECTORY_PATH / file_name
+        if not file_path.exists():
+            prepared.append(("missing", title, 0, 0))
+            continue
+
+        try:
+            df = pd.read_csv(file_path, dtype={"count": "object"})
+            row_count, weighted_count = _summarize_record_counts(df)
+            prepared.append(("ok", title, row_count, weighted_count))
+        except Exception:
+            prepared.append(("error", title, 0, 0))
+
+    row_max = max((item[2] for item in prepared), default=0)
+    count_max = max((item[3] for item in prepared), default=0)
+    row_exponent = _count_scale_exponent(row_max)
+    count_exponent = _count_scale_exponent(count_max)
+    row_values = [_scale_count(item[2], row_exponent) for item in prepared if item[0] == "ok"]
+    count_values = [_scale_count(item[3], count_exponent) for item in prepared if item[0] == "ok"]
+    row_limit = max(_scale_count(row_max, row_exponent) * 1.25, 1)
+    count_limit = max(_scale_count(count_max, count_exponent) * 1.25, 1)
+
+    fig, axes = plt.subplots(3, 3, figsize=(12, 10), squeeze=False)
+    count_axes = [None] * 9
+    for idx, (status, title, row_count, weighted_count) in enumerate(prepared):
+        row, col = divmod(idx, 3)
+        ax = axes[row][col]
+        ax.set_title(title.replace("\n", " "), fontsize=12, pad=8)
+        ax.set_xlim(-0.5, 1.5)
+        ax.set_xticks([])
+        if log_y:
+            ax.set_yscale("log")
+            ax.set_ylim(*_log_y_limits_with_headroom(row_values))
+        else:
+            ax.set_ylim(0, row_limit)
+        if log_y:
+            _format_log_count_axis(ax, row_exponent, powers_only=powers_only)
+        else:
+            _format_scaled_count_axis(ax, row_exponent)
+        ax.tick_params(axis="y", labelsize=8)
+
+        if status == "ok":
+            row_height = _scale_count(row_count, row_exponent)
+            ax.bar(
+                0,
+                row_height,
+                width=0.65,
+                color="#4C78A8",
+                edgecolor="none",
+            )
+            count_ax = ax.twinx()
+            count_axes[idx] = count_ax
+            count_ax.patch.set_visible(False)
+            if log_y:
+                count_ax.set_yscale("log")
+                count_ax.set_ylim(*_log_y_limits_with_headroom(count_values))
+            else:
+                count_ax.set_ylim(0, count_limit)
+            if log_y:
+                _format_log_count_axis(count_ax, count_exponent, powers_only=powers_only)
+            else:
+                _format_scaled_count_axis(count_ax, count_exponent, side="right")
+            count_ax.tick_params(axis="y", labelsize=8)
+            weighted_height = _scale_count(weighted_count, count_exponent)
+            count_ax.bar(
+                1,
+                weighted_height,
+                width=0.65,
+                color="#F58518",
+                edgecolor="none",
+            )
+            if log_y:
+                _annotate_bar(
+                    ax,
+                    0,
+                    row_height,
+                    _format_count_scientific(row_count),
+                    fontsize=8,
+                )
+                _annotate_bar(
+                    count_ax,
+                    1,
+                    weighted_height,
+                    _format_count_scientific(weighted_count),
+                    fontsize=8,
+                )
+        elif status == "error":
+            _render_status_box(ax, "Błąd pliku")
+        else:
+            _render_status_box(ax, "Brak danych")
+
+    legend_handles = [
+        mpatches.Patch(color="#4C78A8", label="unique violations"),
+        mpatches.Patch(color="#F58518", label="total violations"),
+    ]
+    fig.legend(
+        handles=legend_handles,
+        loc="lower center",
+        ncol=2,
+        frameon=False,
+        fontsize=12,
+    )
+    fig.tight_layout(rect=(0, 0.12, 1, 0.97))
+
+    figure_width, figure_height = fig.get_size_inches()
+    panel_positions = []
+    for ax in axes.flat:
+        position = ax.get_position(original=True)
+        panel_height = position.width * figure_width / figure_height * 3 / 4
+        panel_positions.append((
+            position.x0,
+            position.y0 + (position.height - panel_height) / 2,
+            position.width,
+            panel_height,
+        ))
+
+    for ax, count_ax, position in zip(axes.flat, count_axes, panel_positions):
+        ax.set_box_aspect(None)
+        ax.set_position(position)
+        if count_ax is not None:
+            count_ax.set_box_aspect(None)
+            count_ax.set_position(position)
+
+    if log_y:
+        file_stem, extension = os.path.splitext(out_name)
+        out_name = f"{file_stem}_logy{extension}"
+
+    out_path = _save(out_name)
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+
+    return out_path
+
+
+def _plot_stacked_hist_grid(
     panels,
     out_name,
     *,
@@ -824,6 +1087,8 @@ def plot_stacked_hist_grid(
     wspace=0.24,
     black_text=False,
     show=False,
+    use_counts=False,
+    log_y=False,
 ):
     """Plot a grid of stacked record-count bars colored by generation method."""
     if black_text:
@@ -840,7 +1105,7 @@ def plot_stacked_hist_grid(
         file_path = RESULTS_DIRECTORY_PATH / file_name
         if file_path.exists():
             try:
-                df = pd.read_csv(file_path)
+                df = pd.read_csv(file_path, dtype={"count": "object"})
                 if file_col in df.columns:
                     methods = pd.Series([extract_gen_method(fname) for fname in df[file_col]], index=df.index)
                 else:
@@ -850,7 +1115,13 @@ def plot_stacked_hist_grid(
                 sub_df = df.loc[valid_mask].copy()
                 sub_df["_group"] = group_labels.loc[valid_mask]
                 sub_df["_gen_method"] = methods.loc[valid_mask]
-                sub_df["_weight"] = 1.0
+                if use_counts and "count" in df.columns:
+                    weights = df["count"].map(
+                        lambda value: int(value) if pd.notna(value) else 1
+                    )
+                    sub_df["_weight"] = weights.loc[valid_mask]
+                else:
+                    sub_df["_weight"] = 1
 
                 all_methods.update(m for m in sub_df["_gen_method"].unique() if m != "unknown")
                 prepared.append(("ok", sub_df, ordered_groups))
@@ -870,7 +1141,7 @@ def plot_stacked_hist_grid(
         nrows,
         ncols,
         grid_figsize,
-        bottom_space_inches,
+        bottom_space_inches + 0.15 if sorted_methods else 0,
         hspace,
         wspace,
         legend_hspace=0.1,
@@ -880,6 +1151,10 @@ def plot_stacked_hist_grid(
         if idx < len(panels):
             title, _ = panels[idx]
             status, sub_df, ordered_groups = prepared[idx]
+            scale_exponent = 0
+            if log_y:
+                ax.set_yscale("log")
+                ax.set_ylim(0.1, 10)
             if group_col == "candidates":
                 ordered_groups = [str(value) for value in range(2, 16)]
             elif group_col == "n_voters" and not ordered_groups:
@@ -896,11 +1171,36 @@ def plot_stacked_hist_grid(
                         fill_value=0.0,
                     ).reindex(index=ordered_groups, fill_value=0.0)
 
+                    max_total = max(
+                        (
+                            sum(int(value) for value in row)
+                            for row in piv.to_numpy().tolist()
+                        ),
+                        default=0,
+                    )
+                    scale_exponent = _count_scale_exponent(max_total)
+                    scale_factor = 10 ** scale_exponent
+                    scaled_totals = [
+                        _scale_count(
+                            sum(int(value) for value in row),
+                            scale_exponent,
+                        )
+                        for row in piv.to_numpy().tolist()
+                    ]
+                    if log_y:
+                        ax.set_ylim(*_log_y_limits_with_headroom(scaled_totals))
+                    else:
+                        ax.set_ylim(
+                            0,
+                            max(_scale_count(max_total, scale_exponent) * 1.8, 1),
+                        )
+
                     x_pos = list(range(len(ordered_groups)))
                     bottoms = [0.0] * len(ordered_groups)
 
                     for m in sorted_methods:
-                        heights = piv[m].tolist() if m in piv.columns else [0.0] * len(ordered_groups)
+                        raw_heights = piv[m].tolist() if m in piv.columns else [0] * len(ordered_groups)
+                        heights = [height / scale_factor for height in raw_heights]
                         ax.bar(
                             x_pos,
                             heights,
@@ -910,6 +1210,20 @@ def plot_stacked_hist_grid(
                             edgecolor="none",
                         )
                         bottoms = [b + h for b, h in zip(bottoms, heights)]
+
+                    if use_counts:
+                        for x, total, raw_total in zip(
+                            x_pos,
+                            scaled_totals,
+                            (sum(int(value) for value in row) for row in piv.to_numpy().tolist()),
+                        ):
+                            _annotate_bar(
+                                ax,
+                                x,
+                                total,
+                                _format_count_scientific(raw_total),
+                                fontsize=6,
+                            )
 
                     ax.grid(True, axis="y", linestyle=":", color="gray", alpha=0.6)
                 else:
@@ -939,7 +1253,10 @@ def plot_stacked_hist_grid(
                     label_pad = max(8, max(len(label) for label in ordered_groups) * 1.5)
                     ax.tick_params(axis="x", pad=label_pad)
 
-            ax.ticklabel_format(axis="y", style="sci", scilimits=(6, 6), useMathText=True)
+            if log_y:
+                _format_log_count_axis(ax, scale_exponent)
+            else:
+                _format_scaled_count_axis(ax, scale_exponent)
             #ax.set_xlabel(xlabel, fontsize=11)
             # if idx % ncols == 0:
             #     ax.set_ylabel(ylabel, fontsize=11)
@@ -963,12 +1280,20 @@ def plot_stacked_hist_grid(
             loc="center",
             ncol=ncol_2rows,
             title=legend_title,
-            fontsize=9.5,
-            title_fontsize=10.5,
+            fontsize=12,
+            title_fontsize=13,
             frameon=False,
             columnspacing=1.5,
             handlelength=1.6,
         )
+
+    if use_counts:
+        file_stem, extension = os.path.splitext(out_name)
+        out_name = f"{file_stem}_counts{extension}"
+
+    if log_y:
+        file_stem, extension = os.path.splitext(out_name)
+        out_name = f"{file_stem}_logy{extension}"
 
     out_path = _save(out_name)
     if show:
@@ -976,4 +1301,47 @@ def plot_stacked_hist_grid(
     else:
         plt.close(fig)
 
+    return out_path
+
+
+def plot_stacked_hist_grid(
+    panels,
+    out_name,
+    *,
+    group_col,
+    xlabel,
+    ylabel="Liczba rekordów",
+    file_col="file",
+    voter_bins=None,
+    legend_title="Generation Method",
+    nrows=None,
+    ncols=None,
+    grid_figsize=None,
+    bottom_space_inches=0.95,
+    cmap_name="tab10",
+    hspace=0.15,
+    wspace=0.24,
+    black_text=False,
+    show=False,
+):
+    """Save stacked record-count bars, both row-count and count-weighted."""
+    plot_options = {
+        "group_col": group_col,
+        "xlabel": xlabel,
+        "ylabel": ylabel,
+        "file_col": file_col,
+        "voter_bins": voter_bins,
+        "legend_title": legend_title,
+        "nrows": nrows,
+        "ncols": ncols,
+        "grid_figsize": grid_figsize,
+        "bottom_space_inches": bottom_space_inches,
+        "cmap_name": cmap_name,
+        "hspace": hspace,
+        "wspace": wspace,
+        "black_text": black_text,
+        "show": show,
+    }
+    out_path = _plot_stacked_hist_grid(panels, out_name, **plot_options)
+    _plot_stacked_hist_grid(panels, out_name, use_counts=True, log_y=True, **plot_options)
     return out_path
