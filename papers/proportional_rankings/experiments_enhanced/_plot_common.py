@@ -869,6 +869,24 @@ def _format_log_count_axis(ax, exponent, *, powers_only=False):
     )
 
 
+def _format_log_proportion_axis(ax, max_display_total):
+    last_power = max(0, math.floor(max_display_total - 1))
+    axis_height_inches = ax.get_window_extent().height / ax.figure.dpi
+    max_tick_count = max(2, math.floor(axis_height_inches / 0.6) + 1)
+    tick_count = min(max_tick_count, last_power + 1)
+    powers = (
+        [0]
+        if tick_count == 1
+        else [
+            round(index * last_power / (tick_count - 1))
+            for index in range(tick_count)
+        ]
+    )
+    ax.set_yticks([power + 1 for power in powers])
+    ax.set_yticklabels([rf"$10^{{{power}}}$" for power in powers])
+    ax.yaxis.set_minor_locator(NullLocator())
+
+
 def _format_count_scientific(value):
     value = int(value)
     if value == 0:
@@ -1090,7 +1108,7 @@ def _plot_stacked_hist_grid(
     use_counts=False,
     log_y=False,
 ):
-    """Plot a grid of stacked record-count bars colored by generation method."""
+    """Plot stacked bars; weighted log bars preserve linear method proportions."""
     if black_text:
         use_black_text()
 
@@ -1152,9 +1170,7 @@ def _plot_stacked_hist_grid(
             title, _ = panels[idx]
             status, sub_df, ordered_groups = prepared[idx]
             scale_exponent = 0
-            if log_y:
-                ax.set_yscale("log")
-                ax.set_ylim(0.1, 10)
+            display_totals = []
             if group_col == "candidates":
                 ordered_groups = [str(value) for value in range(2, 16)]
             elif group_col == "n_voters" and not ordered_groups:
@@ -1187,8 +1203,23 @@ def _plot_stacked_hist_grid(
                         )
                         for row in piv.to_numpy().tolist()
                     ]
+                    raw_totals = [
+                        sum(int(value) for value in row)
+                        for row in piv.to_numpy().tolist()
+                    ]
                     if log_y:
-                        ax.set_ylim(*_log_y_limits_with_headroom(scaled_totals))
+                        # Use log-spaced total heights on a linear axis so each
+                        # stacked color can still represent its linear share.
+                        display_totals = [
+                            1 + scale_exponent + math.log10(total)
+                            if total > 0 else 0
+                            for total in scaled_totals
+                        ]
+                        max_display_total = max(display_totals, default=0)
+                        ax.set_ylim(
+                            0,
+                            max_display_total / 0.65 if max_display_total else 1,
+                        )
                     else:
                         ax.set_ylim(
                             0,
@@ -1200,7 +1231,15 @@ def _plot_stacked_hist_grid(
 
                     for m in sorted_methods:
                         raw_heights = piv[m].tolist() if m in piv.columns else [0] * len(ordered_groups)
-                        heights = [height / scale_factor for height in raw_heights]
+                        if log_y:
+                            heights = [
+                                display_total * height / raw_total if raw_total else 0
+                                for height, raw_total, display_total in zip(
+                                    raw_heights, raw_totals, display_totals
+                                )
+                            ]
+                        else:
+                            heights = [height / scale_factor for height in raw_heights]
                         ax.bar(
                             x_pos,
                             heights,
@@ -1214,8 +1253,8 @@ def _plot_stacked_hist_grid(
                     if use_counts:
                         for x, total, raw_total in zip(
                             x_pos,
-                            scaled_totals,
-                            (sum(int(value) for value in row) for row in piv.to_numpy().tolist()),
+                            display_totals if log_y else scaled_totals,
+                            raw_totals,
                         ):
                             _annotate_bar(
                                 ax,
@@ -1254,7 +1293,10 @@ def _plot_stacked_hist_grid(
                     ax.tick_params(axis="x", pad=label_pad)
 
             if log_y:
-                _format_log_count_axis(ax, scale_exponent)
+                _format_log_proportion_axis(
+                    ax,
+                    max(display_totals, default=0) if status == "ok" else 0,
+                )
             else:
                 _format_scaled_count_axis(ax, scale_exponent)
             #ax.set_xlabel(xlabel, fontsize=11)
@@ -1324,7 +1366,7 @@ def plot_stacked_hist_grid(
     black_text=False,
     show=False,
 ):
-    """Save stacked record-count bars, both row-count and count-weighted."""
+    """Save row-count bars and count-weighted bars with log totals and linear shares."""
     plot_options = {
         "group_col": group_col,
         "xlabel": xlabel,
