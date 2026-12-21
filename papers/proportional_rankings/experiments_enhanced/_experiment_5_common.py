@@ -21,6 +21,7 @@ from .plot_experiment_4_datasets_2 import PANELS
 
 
 N_PARAMETER_BINS = 20
+N_PROFILE_CONFIGURATIONS = 599 * 14 * 4
 VOTER_BINS = [(2, 50)] + [
     (start, start + 49) for start in range(51, 601, 50)
 ]
@@ -125,7 +126,7 @@ def _read_normalized_data():
                     row["a"], n_voters
                 )
                 denominator = (
-                    4
+                    N_PROFILE_CONFIGURATIONS
                     * candidates
                     * _choose(n_voters, approving_voters)
                 )

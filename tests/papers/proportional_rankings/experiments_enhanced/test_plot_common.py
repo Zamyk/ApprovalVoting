@@ -66,7 +66,7 @@ def test_summarize_normalized_record_counts_defaults_missing_counts_to_one():
 
 def test_experiment_5_reads_datasets_2_result_files(tmp_path, monkeypatch):
     method = "approval_ic_profile_generator"
-    expected_count = 120 / (4 * 3 * 924)
+    expected_count = 1 / (599 * 14 * 4)
     for _, file_name in DATASETS2_PANELS:
         pd.DataFrame(
             [
@@ -74,7 +74,7 @@ def test_experiment_5_reads_datasets_2_result_files(tmp_path, monkeypatch):
                     "file": f"results_gen_{method}_candidates.csv",
                     "a": "0.5",
                     "y_r": "0.5",
-                    "count": 120,
+                    "count": 3 * 924,
                     "candidates": 3,
                     "n_voters": 12,
                 }
