@@ -16,9 +16,7 @@ PANELS = [
 
 
 def plot_experiment_4_datasets_2():
-    output = plot_rule_counts_grid(PANELS, "plot_experiment_4_datasets_2.png")
-    plot_rule_counts_grid(PANELS, "plot_experiment_4_datasets_2.png", log_y=True)
-    return output
+    return plot_rule_counts_grid(PANELS, "plot_experiment_4_datasets_2.png")
 
 
 if __name__ == "__main__":

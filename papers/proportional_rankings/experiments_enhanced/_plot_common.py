@@ -7,6 +7,7 @@ import matplotlib.cm as cm
 import matplotlib.gridspec as gridspec
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
+import numpy as np
 from matplotlib.ticker import FuncFormatter, LogLocator, NullLocator
 import pandas as pd
 
@@ -835,10 +836,12 @@ def _format_scaled_count_axis(ax, exponent, side="left"):
         )
 
 
-def _format_log_count_axis(ax, exponent, *, powers_only=False):
+def _format_log_count_axis(ax, exponent, *, powers_only=False, allow_negative=False):
     if powers_only:
         lower, upper = ax.get_ylim()
-        first_power = max(0, math.floor(math.log10(lower) + exponent))
+        first_power = math.floor(math.log10(lower) + exponent)
+        if not allow_negative:
+            first_power = max(0, first_power)
         last_power = math.ceil(math.log10(upper) + exponent)
         power_span = last_power - first_power
         tick_count = min(6, power_span + 1)
@@ -869,7 +872,7 @@ def _format_log_count_axis(ax, exponent, *, powers_only=False):
     )
 
 
-def _format_log_proportion_axis(ax, max_display_total):
+def _format_log_proportion_axis(ax, max_display_total, *, min_value=1):
     last_power = max(0, math.floor(max_display_total - 1))
     axis_height_inches = ax.get_window_extent().height / ax.figure.dpi
     max_tick_count = max(2, math.floor(axis_height_inches / 0.6) + 1)
@@ -883,7 +886,11 @@ def _format_log_proportion_axis(ax, max_display_total):
         ]
     )
     ax.set_yticks([power + 1 for power in powers])
-    ax.set_yticklabels([rf"$10^{{{power}}}$" for power in powers])
+    if min_value == 1:
+        labels = [rf"$10^{{{power}}}$" for power in powers]
+    else:
+        labels = [f"{min_value * 10**power:.1e}" for power in powers]
+    ax.set_yticklabels(labels)
     ax.yaxis.set_minor_locator(NullLocator())
 
 
@@ -944,7 +951,29 @@ def _summarize_record_counts(df):
     return row_count, weighted_count
 
 
-def plot_rule_counts_grid(panels, out_name, *, log_y=False, powers_only=False, show=False):
+def _summarize_normalized_record_counts(df):
+    candidates = pd.to_numeric(df["candidates"], errors="coerce")
+    voters = pd.to_numeric(df["n_voters"], errors="coerce")
+    counts = (
+        df["count"].map(lambda value: int(value) if pd.notna(value) else 1)
+        if "count" in df.columns
+        else pd.Series(1, index=df.index)
+    )
+    inverse_options = np.exp2(-voters)
+    weighted_counts = counts / candidates * inverse_options / (1 - inverse_options) / 4
+    normalized_rows = (1 / (4 * candidates * voters)).sum()
+    return normalized_rows, weighted_counts.sum()
+
+
+def plot_rule_counts_grid(
+    panels,
+    out_name,
+    *,
+    log_y=False,
+    powers_only=False,
+    normalized=False,
+    show=False,
+):
     """Plot row counts and count-weighted totals with one shared scale per series."""
     if len(panels) != 9:
         raise ValueError("Experiment 4 requires exactly nine rule panels.")
@@ -958,15 +987,18 @@ def plot_rule_counts_grid(panels, out_name, *, log_y=False, powers_only=False, s
 
         try:
             df = pd.read_csv(file_path, dtype={"count": "object"})
-            row_count, weighted_count = _summarize_record_counts(df)
+            if normalized:
+                row_count, weighted_count = _summarize_normalized_record_counts(df)
+            else:
+                row_count, weighted_count = _summarize_record_counts(df)
             prepared.append(("ok", title, row_count, weighted_count))
         except Exception:
             prepared.append(("error", title, 0, 0))
 
     row_max = max((item[2] for item in prepared), default=0)
     count_max = max((item[3] for item in prepared), default=0)
-    row_exponent = _count_scale_exponent(row_max)
-    count_exponent = _count_scale_exponent(count_max)
+    row_exponent = 0 if normalized else _count_scale_exponent(row_max)
+    count_exponent = 0 if normalized else _count_scale_exponent(count_max)
     row_values = [_scale_count(item[2], row_exponent) for item in prepared if item[0] == "ok"]
     count_values = [_scale_count(item[3], count_exponent) for item in prepared if item[0] == "ok"]
     row_limit = max(_scale_count(row_max, row_exponent) * 1.25, 1)
@@ -983,10 +1015,18 @@ def plot_rule_counts_grid(panels, out_name, *, log_y=False, powers_only=False, s
         if log_y:
             ax.set_yscale("log")
             ax.set_ylim(*_log_y_limits_with_headroom(row_values))
+        elif normalized:
+            row_height = _scale_count(row_count, row_exponent)
+            ax.set_ylim(0, row_height * 1.25 if row_height > 0 else 1)
         else:
             ax.set_ylim(0, row_limit)
         if log_y:
-            _format_log_count_axis(ax, row_exponent, powers_only=powers_only)
+            _format_log_count_axis(
+                ax,
+                row_exponent,
+                powers_only=powers_only,
+                allow_negative=normalized,
+            )
         else:
             _format_scaled_count_axis(ax, row_exponent)
         ax.tick_params(axis="y", labelsize=8)
@@ -1006,10 +1046,21 @@ def plot_rule_counts_grid(panels, out_name, *, log_y=False, powers_only=False, s
             if log_y:
                 count_ax.set_yscale("log")
                 count_ax.set_ylim(*_log_y_limits_with_headroom(count_values))
+            elif normalized:
+                weighted_height = _scale_count(weighted_count, count_exponent)
+                count_ax.set_ylim(
+                    0,
+                    weighted_height * 1.25 if weighted_height > 0 else 1,
+                )
             else:
                 count_ax.set_ylim(0, count_limit)
             if log_y:
-                _format_log_count_axis(count_ax, count_exponent, powers_only=powers_only)
+                _format_log_count_axis(
+                    count_ax,
+                    count_exponent,
+                    powers_only=powers_only,
+                    allow_negative=normalized,
+                )
             else:
                 _format_scaled_count_axis(count_ax, count_exponent, side="right")
             count_ax.tick_params(axis="y", labelsize=8)
@@ -1021,7 +1072,7 @@ def plot_rule_counts_grid(panels, out_name, *, log_y=False, powers_only=False, s
                 color="#F58518",
                 edgecolor="none",
             )
-            if log_y:
+            if log_y and not normalized:
                 _annotate_bar(
                     ax,
                     0,
@@ -1042,8 +1093,14 @@ def plot_rule_counts_grid(panels, out_name, *, log_y=False, powers_only=False, s
             _render_status_box(ax, "Brak danych")
 
     legend_handles = [
-        mpatches.Patch(color="#4C78A8", label="unique violations"),
-        mpatches.Patch(color="#F58518", label="total violations"),
+        mpatches.Patch(
+            color="#4C78A8",
+            label="normalized unique violations" if normalized else "unique violations",
+        ),
+        mpatches.Patch(
+            color="#F58518",
+            label="normalized total violations" if normalized else "total violations",
+        ),
     ]
     fig.legend(
         handles=legend_handles,
@@ -1107,8 +1164,9 @@ def _plot_stacked_hist_grid(
     show=False,
     use_counts=False,
     log_y=False,
+    normalization=None,
 ):
-    """Plot stacked bars; weighted log bars preserve linear method proportions."""
+    """Plot stacked bars, optionally normalizing each record before aggregation."""
     if black_text:
         use_black_text()
 
@@ -1133,7 +1191,32 @@ def _plot_stacked_hist_grid(
                 sub_df = df.loc[valid_mask].copy()
                 sub_df["_group"] = group_labels.loc[valid_mask]
                 sub_df["_gen_method"] = methods.loc[valid_mask]
-                if use_counts and "count" in df.columns:
+                if normalization == "records":
+                    candidates = pd.to_numeric(df["candidates"], errors="coerce")
+                    voters = pd.to_numeric(df["n_voters"], errors="coerce")
+                    weights = 1 / (4 * candidates * voters)
+                    sub_df["_weight"] = weights.loc[valid_mask]
+                elif normalization == "counts":
+                    candidates = pd.to_numeric(df["candidates"], errors="coerce")
+                    voters = pd.to_numeric(df["n_voters"], errors="coerce")
+                    counts = (
+                        df["count"].map(
+                            lambda value: int(value) if pd.notna(value) else 1
+                        )
+                        if "count" in df.columns
+                        else pd.Series(1, index=df.index)
+                    )
+                    inverse_options = np.exp2(-voters)
+                    weights = counts / candidates * inverse_options / (1 - inverse_options) / 4
+                    if group_col == "n_voters":
+                        bins = voter_bins if voter_bins is not None else DEFAULT_VOTER_HIST_BINS
+                        bin_widths = {
+                            label: high - low + 1 for low, high, label in bins
+                        }
+                        widths = group_labels.map(bin_widths)
+                        weights = weights / widths
+                    sub_df["_weight"] = weights.loc[valid_mask]
+                elif use_counts and "count" in df.columns:
                     weights = df["count"].map(
                         lambda value: int(value) if pd.notna(value) else 1
                     )
@@ -1171,6 +1254,8 @@ def _plot_stacked_hist_grid(
             status, sub_df, ordered_groups = prepared[idx]
             scale_exponent = 0
             display_totals = []
+            log_reference = 1
+            max_total = 0
             if group_col == "candidates":
                 ordered_groups = [str(value) for value in range(2, 16)]
             elif group_col == "n_voters" and not ordered_groups:
@@ -1187,40 +1272,46 @@ def _plot_stacked_hist_grid(
                         fill_value=0.0,
                     ).reindex(index=ordered_groups, fill_value=0.0)
 
-                    max_total = max(
-                        (
-                            sum(int(value) for value in row)
-                            for row in piv.to_numpy().tolist()
-                        ),
-                        default=0,
+                    row_totals = [
+                        sum(row)
+                        if normalization
+                        else sum(int(value) for value in row)
+                        for row in piv.to_numpy().tolist()
+                    ]
+                    max_total = max(row_totals, default=0)
+                    scale_exponent = (
+                        0 if normalization else _count_scale_exponent(max_total)
                     )
-                    scale_exponent = _count_scale_exponent(max_total)
                     scale_factor = 10 ** scale_exponent
                     scaled_totals = [
-                        _scale_count(
-                            sum(int(value) for value in row),
-                            scale_exponent,
-                        )
-                        for row in piv.to_numpy().tolist()
+                        _scale_count(total, scale_exponent)
+                        for total in row_totals
                     ]
-                    raw_totals = [
-                        sum(int(value) for value in row)
-                        for row in piv.to_numpy().tolist()
-                    ]
+                    raw_totals = row_totals
                     if log_y:
-                        # Use log-spaced total heights on a linear axis so each
-                        # stacked color can still represent its linear share.
-                        display_totals = [
-                            1 + scale_exponent + math.log10(total)
-                            if total > 0 else 0
-                            for total in scaled_totals
-                        ]
+                        if normalization:
+                            positive_totals = [
+                                total for total in raw_totals if total > 0
+                            ]
+                            log_reference = min(positive_totals, default=1)
+                            display_totals = [
+                                1 + math.log10(total / log_reference)
+                                if total > 0 else 0
+                                for total in raw_totals
+                            ]
+                        else:
+                            # Preserve method proportions while spacing totals logarithmically.
+                            display_totals = [
+                                1 + scale_exponent + math.log10(total)
+                                if total > 0 else 0
+                                for total in scaled_totals
+                            ]
                         max_display_total = max(display_totals, default=0)
                         ax.set_ylim(
                             0,
                             max_display_total / 0.65 if max_display_total else 1,
                         )
-                    else:
+                    elif not normalization:
                         ax.set_ylim(
                             0,
                             max(_scale_count(max_total, scale_exponent) * 1.8, 1),
@@ -1250,7 +1341,7 @@ def _plot_stacked_hist_grid(
                         )
                         bottoms = [b + h for b, h in zip(bottoms, heights)]
 
-                    if use_counts:
+                    if use_counts and not normalization:
                         for x, total, raw_total in zip(
                             x_pos,
                             display_totals if log_y else scaled_totals,
@@ -1296,7 +1387,14 @@ def _plot_stacked_hist_grid(
                 _format_log_proportion_axis(
                     ax,
                     max(display_totals, default=0) if status == "ok" else 0,
+                    min_value=log_reference,
                 )
+            elif normalization == "counts":
+                ax.set_ylim(0, max_total * 1.25 if max_total > 0 else 1)
+                _format_scaled_count_axis(ax, 0)
+            elif normalization == "records":
+                ax.set_ylim(0, 1)
+                _format_scaled_count_axis(ax, 0)
             else:
                 _format_scaled_count_axis(ax, scale_exponent)
             #ax.set_xlabel(xlabel, fontsize=11)
@@ -1304,6 +1402,8 @@ def _plot_stacked_hist_grid(
             #     ax.set_ylabel(ylabel, fontsize=11)
             ax.set_title(title.replace("\n", " "), fontsize=13, pad=8)
             ax.tick_params(axis="y", labelsize=8)
+            if normalization and idx % ncols == 0:
+                ax.set_ylabel(ylabel, fontsize=10)
         else:
             ax.set_visible(False)
 
@@ -1365,8 +1465,11 @@ def plot_stacked_hist_grid(
     wspace=0.24,
     black_text=False,
     show=False,
+    use_counts=False,
+    log_y=False,
+    normalization=None,
 ):
-    """Save row-count bars and count-weighted bars with log totals and linear shares."""
+    """Save one stacked-bar figure for the selected count and normalization mode."""
     plot_options = {
         "group_col": group_col,
         "xlabel": xlabel,
@@ -1383,7 +1486,8 @@ def plot_stacked_hist_grid(
         "wspace": wspace,
         "black_text": black_text,
         "show": show,
+        "use_counts": use_counts,
+        "log_y": log_y,
+        "normalization": normalization,
     }
-    out_path = _plot_stacked_hist_grid(panels, out_name, **plot_options)
-    _plot_stacked_hist_grid(panels, out_name, use_counts=True, log_y=True, **plot_options)
-    return out_path
+    return _plot_stacked_hist_grid(panels, out_name, **plot_options)
