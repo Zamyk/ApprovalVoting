@@ -1,3 +1,4 @@
+import math
 from fractions import Fraction
 
 import pandas as pd
@@ -64,20 +65,24 @@ def test_summarize_normalized_record_counts_defaults_missing_counts_to_one():
     assert normalized_counts == pytest.approx(float(expected_counts), rel=1e-12)
 
 
-def test_experiment_5_reads_datasets_2_result_files(tmp_path, monkeypatch):
+def test_experiment_5_normalizes_all_a_values_to_one_profile_share(
+    tmp_path, monkeypatch
+):
     method = "approval_ic_profile_generator"
-    expected_count = 1 / (599 * 14 * 4)
+    candidates = 3
+    n_voters = 12
     for _, file_name in DATASETS2_PANELS:
         pd.DataFrame(
             [
                 {
                     "file": f"results_gen_{method}_candidates.csv",
-                    "a": "0.5",
+                    "a": str(subset_size / n_voters),
                     "y_r": "0.5",
-                    "count": 3 * 924,
-                    "candidates": 3,
-                    "n_voters": 12,
+                    "count": candidates * math.comb(n_voters, subset_size),
+                    "candidates": candidates,
+                    "n_voters": n_voters,
                 }
+                for subset_size in range(1, n_voters + 1)
             ]
         ).to_csv(tmp_path / file_name, index=False)
     monkeypatch.setattr(
@@ -90,6 +95,37 @@ def test_experiment_5_reads_datasets_2_result_files(tmp_path, monkeypatch):
         title for title, _ in DATASETS2_PANELS
     ]
     assert methods == [method]
-    assert panel_data[0][1]["features"]["candidates"][(1, method)] == pytest.approx(
-        expected_count
+    normalized_profile_total = math.fsum(panel_data[0][1]["heatmap"].values())
+    assert (
+        normalized_profile_total
+        * _experiment_5_common.N_PROFILE_CONFIGURATIONS
+        == pytest.approx(1)
     )
+
+
+def test_rules_log_plot_keeps_highest_value_label_inside_axes(monkeypatch):
+    panel_data = [
+        ("Small total", {"heatmap": {"value": 1e-180}}),
+        ("Largest total", {"heatmap": {"value": 1e-6}}),
+    ]
+    monkeypatch.setattr(
+        _experiment_5_common,
+        "_read_normalized_data",
+        lambda: (panel_data, []),
+    )
+    label_bounds = {}
+
+    def capture_figure(fig, _file_name):
+        fig.canvas.draw()
+        ax = fig.axes[0]
+        renderer = fig.canvas.get_renderer()
+        label = next(text for text in ax.texts if text.get_text() == "1.0e-06")
+        label_bounds["top"] = label.get_window_extent(renderer).y1
+        label_bounds["axes_top"] = ax.get_window_extent(renderer).y1
+        _experiment_5_common.plt.close(fig)
+
+    monkeypatch.setattr(_experiment_5_common, "_save_figure", capture_figure)
+
+    _experiment_5_common.plot_rule_total_sums()
+
+    assert label_bounds["top"] <= label_bounds["axes_top"]

@@ -127,6 +127,7 @@ def _read_normalized_data():
                 )
                 denominator = (
                     N_PROFILE_CONFIGURATIONS
+                    * n_voters
                     * candidates
                     * _choose(n_voters, approving_voters)
                 )
@@ -675,7 +676,10 @@ def plot_rule_total_sums():
             )
 
     ax.set_yscale("log")
-    ax.set_ylim(y_min / 3, y_max * 2)
+    y_lower = y_min / 3
+    log_y_span = math.log10(y_max / y_lower)
+    top_padding_decades = max(0.15, 0.08 * log_y_span)
+    ax.set_ylim(y_lower, y_max * 10**top_padding_decades)
     ax.set_xticks(positions)
     ax.set_xticklabels(
         [title.replace("\n", " ") for title, _ in panel_data],
