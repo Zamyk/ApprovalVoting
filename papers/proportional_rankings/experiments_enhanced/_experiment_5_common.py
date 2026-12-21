@@ -17,7 +17,7 @@ from ._plot_common import (
     _format_log_proportion_axis,
     extract_gen_method,
 )
-from .plot_experiment_4 import PANELS
+from .plot_experiment_4_datasets_2 import PANELS
 
 
 N_PARAMETER_BINS = 20
@@ -365,7 +365,7 @@ def _plot_histogram_grid(
     )
     return _save_figure(
         fig,
-        f"plot_experiment_5_{feature}_normalized_counts{suffix}.png",
+        f"plot_experiment_5_datasets_2_{feature}_normalized_counts{suffix}.png",
     )
 
 
@@ -594,7 +594,7 @@ def _plot_method_composition_heatmap(panel_data, methods, method_colors):
         ax.axis("off")
     return _save_figure(
         fig,
-        "plot_experiment_5_heatmaps_normalized_counts_method_composition.png",
+        "plot_experiment_5_datasets_2_heatmaps_normalized_counts_method_composition.png",
     )
 
 
@@ -613,7 +613,7 @@ def _plot_heatmaps(panel_data, methods):
             _plot_scalar_heatmap_grid(
                 panel_data,
                 norm,
-                f"plot_experiment_5_heatmaps_normalized_counts_{method}.png",
+                f"plot_experiment_5_datasets_2_heatmaps_normalized_counts_{method}.png",
                 methods={method},
             )
         )
@@ -627,7 +627,7 @@ def _plot_heatmaps(panel_data, methods):
         _plot_scalar_heatmap_grid(
             panel_data,
             total_norm,
-            "plot_experiment_5_heatmaps_normalized_counts_all_methods.png",
+            "plot_experiment_5_datasets_2_heatmaps_normalized_counts_all_methods.png",
         )
     )
     output_paths.append(
@@ -688,7 +688,7 @@ def plot_rule_total_sums():
     fig.tight_layout()
     return _save_figure(
         fig,
-        "plot_experiment_5_rules_normalized_counts_logy.png",
+        "plot_experiment_5_datasets_2_rules_normalized_counts_logy.png",
     )
 
 
